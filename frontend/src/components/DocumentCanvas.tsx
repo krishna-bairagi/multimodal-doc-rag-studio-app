@@ -256,7 +256,21 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
                     const totalRows = 1 + reg.table_rows.length;
                     const rowH = (botY - topY) / totalRows;
                     const cols = reg.table_headers.length;
-                    const colW = (w - padX * 2) / cols;
+
+                    // Align underlying paper columns precisely with OCR table_cells x-coordinates when available
+                    const headerCells = baseRegion.table_cells
+                      .filter((c) => c.is_header)
+                      .sort((a, b) => a.col_index - b.col_index);
+                    const colRects =
+                      headerCells.length === cols
+                        ? headerCells.map((c) => ({
+                            cx: c.bbox[0] * pageWidth,
+                            cw: (c.bbox[2] - c.bbox[0]) * pageWidth,
+                          }))
+                        : Array.from({ length: cols }, (_, idx) => {
+                            const uniformW = (w - padX * 2) / cols;
+                            return { cx: x + padX + idx * uniformW, cw: uniformW };
+                          });
 
                     return (
                       <g>
@@ -268,19 +282,22 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
                           height={rowH}
                           fill="#e2e8f0"
                         />
-                        {reg.table_headers.map((hdr, cIdx) => (
-                          <text
-                            key={`th-${cIdx}`}
-                            x={x + padX + cIdx * colW + 5}
-                            y={topY + rowH * 0.66}
-                            fill="#0f172a"
-                            fontSize={8}
-                            fontWeight={700}
-                            fontFamily="Inter, sans-serif"
-                          >
-                            {truncate(hdr, Math.max(8, Math.floor(colW / 5.4)))}
-                          </text>
-                        ))}
+                        {reg.table_headers.map((hdr, cIdx) => {
+                          const { cx, cw } = colRects[cIdx];
+                          return (
+                            <text
+                              key={`th-${cIdx}`}
+                              x={cx + 5}
+                              y={topY + rowH * 0.66}
+                              fill="#0f172a"
+                              fontSize={8}
+                              fontWeight={700}
+                              fontFamily="Inter, sans-serif"
+                            >
+                              {truncate(hdr, Math.max(5, Math.floor((cw - 8) / 5.2)))}
+                            </text>
+                          );
+                        })}
                         {reg.table_rows.map((row, rIdx) => {
                           const ry = topY + (rIdx + 1) * rowH;
                           const isFlagRow =
@@ -311,29 +328,32 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
                                 stroke="#cbd5e1"
                                 strokeWidth={0.6}
                               />
-                              {row.map((val, cIdx) => (
-                                <text
-                                  key={`td-${rIdx}-${cIdx}`}
-                                  x={x + padX + cIdx * colW + 5}
-                                  y={ry + rowH * 0.66}
-                                  fill={
-                                    isFlagRow && cIdx === row.length - 1
-                                      ? "#b45309"
-                                      : "#1e293b"
-                                  }
-                                  fontSize={7.8}
-                                  fontWeight={
-                                    isFlagRow && cIdx === row.length - 1 ? 700 : 500
-                                  }
-                                  fontFamily={
-                                    cIdx >= cols - 2
-                                      ? "JetBrains Mono, monospace"
-                                      : "Inter, sans-serif"
-                                  }
-                                >
-                                  {truncate(val, Math.max(9, Math.floor(colW / 5.1)))}
-                                </text>
-                              ))}
+                              {row.map((val, cIdx) => {
+                                const { cx, cw } = colRects[cIdx];
+                                return (
+                                  <text
+                                    key={`td-${rIdx}-${cIdx}`}
+                                    x={cx + 5}
+                                    y={ry + rowH * 0.66}
+                                    fill={
+                                      isFlagRow && cIdx === row.length - 1
+                                        ? "#b45309"
+                                        : "#1e293b"
+                                    }
+                                    fontSize={7.8}
+                                    fontWeight={
+                                      isFlagRow && cIdx === row.length - 1 ? 700 : 500
+                                    }
+                                    fontFamily={
+                                      cIdx >= cols - 2
+                                        ? "JetBrains Mono, monospace"
+                                        : "Inter, sans-serif"
+                                    }
+                                  >
+                                    {truncate(val, Math.max(5, Math.floor((cw - 8) / 5.0)))}
+                                  </text>
+                                );
+                              })}
                             </g>
                           );
                         })}
@@ -494,7 +514,7 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
                     <rect
                       x={x}
                       y={Math.max(2, y - 14)}
-                      width={isCited ? 124 : 90}
+                      width={isCited ? 124 : 96}
                       height={14}
                       rx={3}
                       fill={isCited ? "#0f766e" : palette.badgeBg}
@@ -509,7 +529,7 @@ export const DocumentCanvas: React.FC<DocumentCanvasProps> = ({
                     >
                       {isCited
                         ? `${reg.region_id} · CITED ★`
-                        : `${reg.region_id} · ${(reg.confidence * 100).toFixed(0)}%`}
+                        : `${reg.region_id} · ${(reg.confidence * 100).toFixed(1)}%`}
                     </text>
                   </g>
                 )}
